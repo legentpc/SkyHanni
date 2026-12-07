@@ -32,6 +32,8 @@ object PresentWaypoints {
     private val presentSet get() = presentLocations[HypixelData.lobbyType]
     private val presentEntranceSet get() = presentEntranceLocations[HypixelData.lobbyType]
 
+    private val presentNumberRegex = Regex("\\d+")
+
     private val patternGroup = RepoPattern.group("event.lobby.waypoint.presents")
     private val presentAlreadyFoundPattern by patternGroup.pattern(
         "foundalready",
@@ -98,22 +100,37 @@ object PresentWaypoints {
     @HandleEvent
     fun onRenderWorld(event: SkyHanniRenderWorldEvent) {
         if (!isEnabled()) return
-        presentSet?.let { event.drawWaypoints(it, config.allWaypoints, LorenzColor.GOLD, "§6") }
-        presentEntranceSet?.let { event.drawWaypoints(it, config.allEntranceWaypoints, LorenzColor.YELLOW, "§e") }
+        presentSet?.let { event.drawWaypoints(it, config.allWaypoints, LorenzColor.GOLD, "§6") { shouldShow() } }
+        presentEntranceSet?.let {
+            val shouldDrawEntrances = config.allWaypoints && config.allEntranceWaypoints
+            event.drawWaypoints(it, shouldDrawEntrances, LorenzColor.YELLOW, "§e") { shouldShowEntrance() }
+        }
     }
 
     private fun SkyHanniRenderWorldEvent.drawWaypoints(
-        waypoints: Set<EventWaypoint>, shouldDraw: Boolean, color: LorenzColor, prefix: String,
+        waypoints: Set<EventWaypoint>,
+        shouldDraw: Boolean,
+        color: LorenzColor,
+        prefix: String,
+        isVisible: EventWaypoint.() -> Boolean,
     ) {
         if (!shouldDraw) return
         for (waypoint in waypoints) {
-            if (!waypoint.shouldShow()) continue
+            if (!waypoint.isVisible()) continue
             this.drawWaypointFilled(waypoint.position, color.toColor())
             this.drawDynamicText(waypoint.position, "$prefix${waypoint.name}", 1.5)
         }
     }
 
     private fun EventWaypoint.shouldShow(): Boolean = !isFound && (!config.onlyClosest || closest == this)
+
+    private fun EventWaypoint.shouldShowEntrance(): Boolean {
+        if (!config.onlyClosest) return true
+        val closestPresent = closest ?: return false
+        return name.presentNumbers().any { it in closestPresent.name.presentNumbers() }
+    }
+
+    private fun String.presentNumbers(): Set<String> = presentNumberRegex.findAll(this).map { it.value }.toSet()
 
     @HandleEvent
     fun onRepoReload(event: RepositoryReloadEvent) {
