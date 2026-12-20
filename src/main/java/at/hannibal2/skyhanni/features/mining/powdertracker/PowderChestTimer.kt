@@ -48,9 +48,13 @@ object PowderChestTimer {
     private var display: Renderable? = null
     private val minedBlocks = TimeLimitedSet<LorenzVec>(5.seconds)
     private val chests = TimeLimitedCache<LorenzVec, SimpleTimeMark>(61.seconds)
+    // Chests that failed the false-positive check but can still be confirmed by the discovery sound
+    private val pendingChests = TimeLimitedSet<LorenzVec>(2.seconds)
     private val maxDuration = 60.seconds
     private const val MAX_CHEST_DISTANCE = 15
     private const val NEAR_PLAYER_DISTANCE = 25
+    // Written on the main thread, read on the netty thread in onServerBlockChange
+    @Volatile
     private var lastSound = SimpleTimeMark.farPast()
 
     private val arePlayersNearby by RecalculatingValue(5.seconds) {
@@ -62,6 +66,7 @@ object PowderChestTimer {
         if (event.volume != 1.0f) return
         if (event.soundName == "entity.player.levelup" && event.pitch == 1f) {
             lastSound = SimpleTimeMark.now()
+            promotePendingChests()
             if (config.muteChestDiscover) event.cancel()
             return
         }
@@ -85,6 +90,14 @@ object PowderChestTimer {
         if (cancel) event.cancel()
     }
 
+    // Confirms chests that spawned before their discovery sound reached the sound engine
+    private fun promotePendingChests() {
+        for (pos in pendingChests) {
+            pendingChests.remove(pos)
+            chests[pos] = maxDuration.fromNow()
+        }
+    }
+
     @HandleEvent(onlyOnIsland = IslandType.CRYSTAL_HOLLOWS)
     private fun onGuiRenderOverlay() {
         if (!isEnabled()) return
@@ -93,7 +106,10 @@ object PowderChestTimer {
     }
 
     @HandleEvent
-    private fun onWorldChange() = chests.clear()
+    private fun onWorldChange() {
+        chests.clear()
+        pendingChests.clear()
+    }
 
     @HandleEvent(onlyOnIsland = IslandType.CRYSTAL_HOLLOWS)
     private fun onServerBlockChange(event: ServerBlockChangeEvent) {
@@ -109,13 +125,18 @@ object PowderChestTimer {
                 val mined = minedBlocks.remove(location)
                 val possibleFalsePositive = arePlayersNearby || (!mined && event.oldState.`is`(Blocks.AIR))
 
-                if (possibleFalsePositive && lastSound.passedSince() > 200.milliseconds) return
+                if (possibleFalsePositive && lastSound.passedSince() > 200.milliseconds) {
+                    // The sound packet can arrive after the block update, hold the chest until it plays
+                    pendingChests.add(location)
+                    return
+                }
 
                 chests[location] = maxDuration.fromNow()
             }
 
             event.oldState.`is`(Blocks.CHEST) && !event.newState.`is`(Blocks.CHEST) -> {
                 chests.remove(location)
+                pendingChests.remove(location)
             }
         }
     }
@@ -132,6 +153,7 @@ object PowderChestTimer {
         if (location.isOpened()) return
         if (event.clickType == InteractClickType.RIGHT_CLICK) {
             chests.remove(location)
+            pendingChests.remove(location)
             return
         }
     }
