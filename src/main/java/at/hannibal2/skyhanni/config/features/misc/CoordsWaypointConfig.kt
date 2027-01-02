@@ -16,7 +16,11 @@ class CoordsWaypointConfig {
     var enabled: Boolean = false
 
     @Expose
-    @ConfigOption(name = "Auto Pathfinder", desc = "Automatically show a path to coordinates sent in chat.")
+    @ConfigOption(
+        name = "Auto Pathfinder",
+        desc = "Automatically pathfind to coordinates shared in chat on islands with a loaded navigation graph. " +
+            "When Auto Pathfinder is disabled, SkyHanni shows a clickable chat action instead.",
+    )
     @ConfigEditorBoolean
     var pathfinder: Boolean = false
 

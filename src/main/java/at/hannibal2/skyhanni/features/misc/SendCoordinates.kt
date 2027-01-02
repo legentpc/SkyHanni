@@ -16,6 +16,7 @@ import at.hannibal2.skyhanni.utils.LorenzColor
 import at.hannibal2.skyhanni.utils.LorenzVec
 import at.hannibal2.skyhanni.utils.NumberUtil.addSeparators
 import at.hannibal2.skyhanni.utils.RegexUtils.matchMatcher
+import at.hannibal2.skyhanni.utils.SimpleTimeMark
 import at.hannibal2.skyhanni.utils.SkyHanniLogger
 import at.hannibal2.skyhanni.utils.render.WorldRenderUtils.drawColor
 import at.hannibal2.skyhanni.utils.render.WorldRenderUtils.drawDynamicText
@@ -58,12 +59,16 @@ object SendCoordinates {
                 split.first().toFloat()
             } else end.toFloat()
 
-            val waypoint = SharedWaypoint(LorenzVec(x, y, z), description, System.currentTimeMillis() / 1000)
+            val waypoint = SharedWaypoint(
+                location = LorenzVec(x, y, z),
+                name = description.ifBlank { "Shared Waypoint" },
+                time = System.currentTimeMillis() / 1000,
+            )
             waypoints.add(waypoint)
 
             if (config.pathfinder) {
                 pathfindTo(waypoint)
-            } else {
+            } else if (IslandGraphs.currentIslandGraph?.any { it.enabled } == true) {
                 sendPathfindAction(waypoint)
             }
 
@@ -72,7 +77,9 @@ object SendCoordinates {
     }
 
     private fun pathfindTo(waypoint: SharedWaypoint) {
-        if (waypoint !in waypoints || IslandGraphs.currentIslandGraph == null) return
+        if (!config.enabled || waypoint !in waypoints) return
+        val graph = IslandGraphs.currentIslandGraph ?: return
+        if (graph.none { it.enabled }) return
 
         IslandGraphs.pathFind(
             location = waypoint.location,
@@ -87,6 +94,7 @@ object SendCoordinates {
             message = "Pathfind to ${waypoint.name}",
             onClick = { pathfindTo(waypoint) },
             hover = "§eClick to start pathfinding",
+            expireAt = SimpleTimeMark.fromUnixSeconds(waypoint.time + config.duration),
             oneTimeClick = true,
         )
     }
@@ -105,7 +113,7 @@ object SendCoordinates {
             event.drawWaypointFilled(location, config.color.toColor(), seeThroughBlocks = true, beacon = true)
             event.drawDynamicText(
                 location,
-                "§1${beacon.name} §e[${formattedDistance}m]",
+                "§9${beacon.name} §e[${formattedDistance}m]",
                 1.0,
                 hideTooCloseAt = 0.0,
             )
