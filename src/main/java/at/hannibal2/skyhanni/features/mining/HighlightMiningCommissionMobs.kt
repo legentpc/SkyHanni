@@ -55,7 +55,7 @@ object HighlightMiningCommissionMobs {
 
     @OptIn(AllEntitiesGetter::class)
     @HandleEvent
-    fun onSecondPassed(event: SecondPassedEvent) {
+    private fun onSecondPassed(event: SecondPassedEvent) {
         if (!isEnabled()) return
         if (!event.repeatSeconds(2)) return
 
@@ -78,7 +78,7 @@ object HighlightMiningCommissionMobs {
         if (!isEnabled()) return
 
         // TODO Commission API
-        active = commissionMobs.filter { (name, _) ->
+        active = commissionMobs.filterKeys { name ->
             event.tabList.findLast { line -> line.string.removeColor().trim().startsWith(name) }
                 ?.let { !it.string.endsWith("DONE") } ?: false
         }.values.toList()

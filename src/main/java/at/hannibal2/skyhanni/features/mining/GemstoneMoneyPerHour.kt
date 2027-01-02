@@ -176,7 +176,7 @@ object GemstoneMoneyPerHour {
     @HandleEvent(onlyOnSkyblock = true)
     fun onGuiRenderTop() {
         if (!isEnabled()) return
-        display.ifEmpty { updateDisplay() }
+        if (display.isEmpty()) updateDisplay()
         if (display.isNotEmpty()) {
             config.position.renderRenderables(
                 display,
@@ -187,7 +187,7 @@ object GemstoneMoneyPerHour {
     }
 
     @HandleEvent
-    fun onSecondPassed() {
+    private fun onSecondPassed() {
         if (!isEnabled() || lastMined.isFarPast()) display = emptyList()
         else if (lastMined.passedSince() > config.timeoutTime.toInt().seconds) {
             if (config.shouldPause) paused = true
